@@ -386,3 +386,48 @@ fn test_default() {
     assert_eq!(debug_id.uuid(), Uuid::nil());
     assert_eq!(debug_id.appendix(), 0);
 }
+
+#[test]
+fn test_parse_ignores_tail_short_appendix() {
+    let uuid = Uuid::parse_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75").unwrap();
+
+    assert_eq!(
+        DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-a-1-2-3").unwrap(),
+        DebugId::from_parts(uuid, 0xa),
+    );
+    assert_eq!(
+        DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-1-feedface").unwrap(),
+        DebugId::from_parts(uuid, 0x1),
+    );
+    assert_eq!(
+        DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-feedface1").unwrap(),
+        DebugId::from_parts(uuid, 0xfeed_face),
+    );
+    assert_eq!(
+        DebugId::from_str("dfb8e43af2423d73a453aeb6a777ef75feedface123").unwrap(),
+        DebugId::from_parts(uuid, 0xfeed_face),
+    );
+}
+
+#[test]
+fn test_parse_error_invalid_tail() {
+    assert!(DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-feedface-").is_err());
+    assert!(DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-a-1-").is_err());
+    assert!(DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-a--1").is_err());
+    assert!(DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75--a").is_err());
+    assert!(DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-feedfacexyz").is_err());
+    assert!(DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-a-xyz").is_err());
+    assert!(DebugId::from_str("dfb8e43af2423d73a453aeb6a777ef75feedface-1").is_err());
+}
+
+#[test]
+fn test_parse_error_signed_or_overlong_hex() {
+    assert!(DebugId::from_str("dfb8e43a-f242-3d73-a453-aeb6a777ef75-+1").is_err());
+    assert!(DebugId::from_str("dfb8e43af2423d73a453aeb6a777ef75+1").is_err());
+    assert!(DebugId::from_breakpad("DFB8E43AF2423D73A453AEB6A777EF75+1").is_err());
+    assert!(DebugId::from_breakpad("DFB8E43AF2423D73A453AEB6A777EF75000000001").is_err());
+    assert!(DebugId::from_str("+18E89C3-1").is_err());
+    assert!(DebugId::from_str("418E89C3-+1").is_err());
+    assert!(DebugId::from_breakpad("+18E89C31").is_err());
+    assert!(DebugId::from_breakpad("418E89C3+1").is_err());
+}

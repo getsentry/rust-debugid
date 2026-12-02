@@ -40,6 +40,17 @@ struct ParseOptions {
     allow_tail: bool,
 }
 
+fn is_hex_str(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn parse_hex_u32(s: &str) -> Option<u32> {
+    if s.len() > 8 || !is_hex_str(s) {
+        return None;
+    }
+    u32::from_str_radix(s, 16).ok()
+}
+
 /// Unique identifier for debug information files and their debug information.
 ///
 /// This type is analogous to [`CodeId`], except that it identifies a debug file instead of the
@@ -257,12 +268,12 @@ impl DebugId {
         let max_len = if is_hyphenated { 17 } else { 16 };
         if min_len <= string.len() && string.len() <= max_len {
             let timestamp_str = string.get(..8)?;
-            let timestamp = u32::from_str_radix(timestamp_str, 16).ok()?;
+            let timestamp = parse_hex_u32(timestamp_str)?;
             let appendix_str = match is_hyphenated {
                 true => string.get(9..)?,
                 false => string.get(8..)?,
             };
-            let appendix = u32::from_str_radix(appendix_str, 16).ok()?;
+            let appendix = parse_hex_u32(appendix_str)?;
             return Some(Self::from_pdb20(timestamp, appendix));
         }
 
@@ -279,12 +290,25 @@ impl DebugId {
             appendix_str = &appendix_str[1..]; // Skip the hyphen for parsing.
         }
 
-        if options.allow_tail && appendix_str.len() > 8 {
-            appendix_str = &appendix_str[..8];
+        if options.allow_tail {
+            let first = if is_hyphenated {
+                let mut parts = appendix_str.split('-');
+                let first = parts.next()?;
+                if !is_hex_str(first) || !parts.all(is_hex_str) {
+                    return None;
+                }
+                first
+            } else if is_hex_str(appendix_str) {
+                appendix_str
+            } else {
+                return None;
+            };
+
+            appendix_str = &first[..first.len().min(8)];
         }
 
         // Parse the appendix, which fails on empty strings.
-        let appendix = u32::from_str_radix(appendix_str, 16).ok()?;
+        let appendix = parse_hex_u32(appendix_str)?;
         Some(Self::from_parts(uuid, appendix))
     }
 
